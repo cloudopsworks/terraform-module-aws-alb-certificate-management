@@ -1,5 +1,13 @@
 name: AWS ALB Certificate Management Terraform Module
 
+badges:
+  - name: Latest Release
+    image: https://img.shields.io/github/release/cloudopsworks/terraform-module-aws-alb-certificate-management.svg?style=for-the-badge
+    url: https://github.com/cloudopsworks/terraform-module-aws-alb-certificate-management/releases/latest
+  - name: Last Updated
+    image: https://img.shields.io/github/last-commit/cloudopsworks/terraform-module-aws-alb-certificate-management.svg?style=for-the-badge
+    url: https://github.com/cloudopsworks/terraform-module-aws-alb-certificate-management/commits
+
 license: "APACHE2"
 
 copyrights:
@@ -8,14 +16,6 @@ copyrights:
     year: "2021-2026"
 
 github_repo: cloudopsworks/terraform-module-aws-alb-certificate-management
-
-badges:
-  - name: Latest Release
-    image: https://img.shields.io/github/release/cloudopsworks/terraform-module-aws-alb-certificate-management.svg?style=for-the-badge
-    url: https://github.com/cloudopsworks/terraform-module-aws-alb-certificate-management/releases/latest
-  - name: Last Updated
-    image: https://img.shields.io/github/last-commit/cloudopsworks/terraform-module-aws-alb-certificate-management.svg?style=for-the-badge
-    url: https://github.com/cloudopsworks/terraform-module-aws-alb-certificate-management/commits
 
 description: |-
   This Terraform module automates the management of SSL/TLS certificates for AWS Application Load Balancers (ALB). It streamlines the process of certificate creation, DNS validation via Route53, and seamless attachment to ALB listeners, supporting both simple and complex multi-domain configurations.
@@ -29,12 +29,13 @@ introduction: |-
   - **Multi-Domain Support**: Easily configure Subject Alternative Names (SANs).
   - **Cross-Account Support**: Full cross-account certificate management via configurable STS role assumption and provider alias generation.
   - **Flexible Configuration**: Define certificates using a clean YAML-based structure.
+  - **Tested**: Native OpenTofu tests cover certificates, DNS validation, cross-account and listener selection.
   - **Simplified Boilerplate**: Streamlined Terragrunt boilerplate with spoke-aware architecture and auto-staged git hooks.
 
 usage: |-
-  ### Terragrunt Scaffold Deployment
+  ### Scaffold a deployment
 
-  This module ships with a Gruntwork Boilerplate template (`.boilerplate/`) to scaffold a ready-to-use Terragrunt deployment. Use Terragrunt's built-in `scaffold` command to bootstrap a new deployment:
+  Use Terragrunt's `scaffold` command to create a ready-to-edit deployment:
 
   ```sh
   # 1. Create and enter the target deployment directory
@@ -51,53 +52,106 @@ usage: |-
   terragrunt apply
   ```
 
-  The scaffold generates `terragrunt.hcl`, `inputs.yaml`, and `local-tags.json` in the target directory.
+  The scaffold writes `terragrunt.hcl`, `inputs.yaml` and `local-tags.json`, and asks for these values:
 
-  #### Generated `inputs.yaml`
+  | Name | Description | Type | Default |
+  |------|-------------|------|---------|
+  | `is_hub` | Is this a hub configuration? | `bool` | `false` |
+  | `tags` | Tags written to `local-tags.json` | `map` | `{}` |
+  | `alb_enabled` | Add the ALB dependency and wire `lb_arn` from it | `bool` | `true` |
+  | `alb_path` | Relative path to the ALB deployment | `string` | `"../alb"` |
 
-  All module-specific variables are pre-populated with inline comments:
+  ### `inputs.yaml`
+
+  To enable a commented key, uncomment it with your editor's toggle-comment command, which removes
+  the `# ` in front of it. Lines starting with `## `, and the `# ` lines that continue them, are
+  documentation and stay commented.
 
   ```yaml
-  # DNS Configuration
-  dns_zone_domain: "example.com"    # (Required) DNS zone domain for Route53 validation. Used if dns_zone_id is not provided.
-  #dns_zone_id: ""                  # (Optional) Route53 hosted zone ID. Takes precedence over dns_zone_domain. Default: ""
-  #private_dns_zone: false          # (Optional) Set true if the DNS zone is private. Default: false
-  #external_dns_zone: false         # (Optional) Set true if DNS zone is external (no Route53 validation). Default: false
+  ## ALB Certificate Management inputs.
+  # Uncomment the keys you need. Keys left commented use the module defaults.
+  #
 
-  # Load Balancer (lb_arn is auto-wired from ALB dependency when alb_enabled=true)
-  #lb_arn: ""                       # (Optional) ARN of the ALB. Set manually when alb_enabled=false. Default: ""
-  #load_balancer_listener_arn: ""   # (Optional) ARN of the ALB listener. Default: ""
-  #load_balancer_listener_port: -1  # (Optional) Default listener port. Default: -1
+  ## Route53 zone used for DNS validation.
+  # Set either dns_zone_domain or dns_zone_id, not both. With dns_zone_domain set, validation
+  # records are created only for certificate domains that end with that name.
+  #
+  dns_zone_domain: "example.com"      # (Optional) DNS zone name. Required unless dns_zone_id is set or external_dns_zone is true. Default: "".
+  # dns_zone_id: "Z1234567890ABC"     # (Optional) Route53 hosted zone ID. Comment out dns_zone_domain when using it. Default: "".
+  # private_dns_zone: false           # (Optional) Look up dns_zone_domain as a private zone: true | false. Default: false.
+  # external_dns_zone: false          # (Optional) DNS is hosted outside Route53, so create the validation records yourself: true | false. Default: false.
 
-  # Cross-Account configuration (Terragrunt-level; enables aws.cross_account provider alias)
-  #cross_account:
-  #  enabled: false                 # (Optional) Enable cross-account certificate management. Default: false
-  #  alias: "cross_account"         # (Optional) AWS provider alias. Default: "cross_account"
-  #  region: ""                     # (Optional) AWS region for cross-account. Defaults to global region.
-  #  sts_role_arn: ""               # (Optional) STS role ARN to assume for cross-account.
+  ## Load balancer and default listener.
+  # The scaffold wires lb_arn from the ALB dependency when alb_enabled is true, and then ignores
+  # the value set here. Each certificate uses the first listener found in this order: its own
+  # listener_arn, its own listener_port, load_balancer_listener_port, load_balancer_listener_arn.
+  #
+  # lb_arn: "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/my-alb/1234567890123456" # (Optional) ALB ARN. Required for any lookup by listener port. Default: "".
+  # load_balancer_listener_port: 443  # (Optional) Default listener port, looked up on lb_arn. -1 disables the lookup. Default: -1.
+  # load_balancer_listener_arn: "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/my-alb/1234567890123456/1234567890123456" # (Optional) Default listener ARN, used when no other listener is set. Default: "".
 
-  # Certificate Definitions
-  certificates:
-    main-cert:                      # (Required) Unique identifier for the certificate
-      domain_name: "example.com"    # (Required) Primary domain name for the certificate
-      #subject_alternative_names:   # (Optional) List of SANs. Default: []
-      #  - "www.example.com"
-      #validation_method: "DNS"     # (Optional) DNS or EMAIL. Default: DNS
-      #validation_domain: ""        # (Optional) Domain for email validation. Default: ""
-      #key_algorithm: "RSA_2048"    # (Optional) RSA_2048 or ECDSA_P256. Default: RSA_2048
-      #validation_option:           # (Optional) Per-domain validation options. Default: []
-      #  - domain_name: "example.com"
-      #    validation_domain: "example.com"
-      listener_port: 443            # (Optional) Listener port for this certificate. Default: load_balancer_listener_port
-      #listener_arn: ""             # (Optional) Specific listener ARN override. Default: ""
-      #tags: {}                     # (Optional) Certificate-specific tags. Default: {}
-      #options:                     # (Optional) ACM certificate options.
-      #  certificate_transparency_logging_preference: true  # (Optional) Default: true
+  ## Cross-account DNS validation.
+  # Use it when the Route53 zone belongs to another AWS account. The generated terragrunt.hcl
+  # reads this object to build the aws.cross_account provider, and passes only the enabled
+  # value to the module.
+  #
+  # cross_account:                    # (Optional) Cross-account settings object. Default: disabled.
+    # enabled: true                   # (Optional) Create validation records through the cross-account provider: true | false. Default: false.
+    # alias: "cross_account"          # (Optional) Alias of the generated AWS provider. Default: "cross_account".
+    # region: "us-east-1"             # (Optional) Region of the cross-account provider. Default: default.region from global-inputs.yaml.
+    # sts_role_arn: "arn:aws:iam::123456789012:role/dns-role" # (Optional) Role assumed in the DNS account. Default: default.sts_role_arn from global-inputs.yaml.
+
+  ## ACM certificates to create and attach to the listener.
+  # Each key is a unique certificate name, used in the Name tag.
+  #
+  certificates:                       # (Optional) Map of certificates. Default: {}.
+    main-cert:                        # (Required) Unique certificate name.
+      domain_name: "example.com"      # (Required) Primary domain name.
+      # subject_alternative_names:    # (Optional) Additional domain names. Default: [].
+        # - "www.example.com"
+      # validation_method: "DNS"      # (Optional) Validation method. Only DNS is supported for listener attachment; EMAIL fails at plan time. Default: DNS.
+      # key_algorithm: "RSA_2048"     # (Optional) RSA_1024 | RSA_2048 | RSA_3072 | RSA_4096 | EC_prime256v1 | EC_secp384r1 | EC_secp521r1. Default: RSA_2048.
+      # validation_option:            # (Optional) Per-domain options that ACM uses only for EMAIL validation. Default: [].
+        # - domain_name: "www.example.com" # (Required) Domain name the option applies to.
+          # validation_domain: "example.com" # (Required) Parent domain used for validation.
+      listener_port: 443              # (Optional) Listener port, looked up on lb_arn. Default: load_balancer_listener_port.
+      # listener_arn: "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/my-alb/1234567890123456/1234567890123456" # (Optional) Listener ARN. Remove listener_port when using it. Default: "".
+      # tags:                         # (Optional) Extra tags for this certificate. The Name tag is always set by the module. Default: {}.
+        # environment: "production"
+      # options:                      # (Optional) ACM certificate options. Default: {}.
+        # certificate_transparency_logging_preference: true # (Optional) Certificate transparency logging: true | false. Default: true.
   ```
 
-  #### Generated `terragrunt.hcl`
+  ### Listener selection
 
-  The scaffold produces a `terragrunt.hcl` that loads `inputs.yaml` as `local.local_vars` and wires all module inputs:
+  Each certificate is attached to one listener, the first one found in this order:
+
+  | Order | Setting | Needs `lb_arn` |
+  |-------|---------|----------------|
+  | 1 | `certificates.<name>.listener_arn` | No |
+  | 2 | `certificates.<name>.listener_port` | Yes |
+  | 3 | `load_balancer_listener_port` | Yes |
+  | 4 | `load_balancer_listener_arn` | No |
+
+  Setting `listener_port` always triggers a lookup on `lb_arn`, even when `listener_arn` is also set,
+  so remove `listener_port` when you use `listener_arn` without a load balancer.
+
+  ### DNS validation
+
+  | Zone location | Settings | Validation records |
+  |---------------|----------|--------------------|
+  | Same AWS account | `dns_zone_domain` or `dns_zone_id` | Created by the module |
+  | Another AWS account | The same, plus `cross_account` | Created through the `aws.cross_account` provider |
+  | Outside Route53 | `external_dns_zone: true` | You create them |
+
+  - Terraform waits up to 60 minutes for ACM to validate each certificate, in every case.
+  - With `dns_zone_domain` set, domains outside that zone get no record, so create theirs yourself.
+  - `validation_method: "EMAIL"` is not supported: the listener attachment needs a DNS-validated
+    certificate, so the plan fails.
+
+  ### Generated `terragrunt.hcl`
+
+  This is the scaffold output with `alb_enabled` set to `true`. You normally do not need to edit it:
 
   ```hcl
   locals {
@@ -113,13 +167,22 @@ usage: |-
     env_tags    = jsondecode(file(find_in_parent_folders("env-tags.json")))
     global_tags = jsondecode(file(find_in_parent_folders("global-tags.json")))
 
-    # Cross-account variables (derived from cross_account object in inputs.yaml)
+    # Cross Account variables
     cross_account              = try(local.local_vars.cross_account.enabled, false)
     cross_account_alias        = try(local.local_vars.cross_account.alias, "cross_account")
     cross_account_region       = try(local.local_vars.cross_account.region, local.global_vars.default.region)
     cross_account_sts_role_arn = try(local.local_vars.cross_account.sts_role_arn, local.global_vars.default.sts_role_arn)
+    cross_account_providers = try(local.local_vars.cross_account.enabled, false) ? {
+      "aws.cross_account" = "aws.${try(local.local_vars.cross_account.alias, "cross_account")}"
+    } : {}
 
-    tags = merge(local.global_tags, local.env_tags, local.region_tags, local.spoke_tags, local.local_tags)
+    tags = merge(
+      local.global_tags,
+      local.env_tags,
+      local.region_tags,
+      local.spoke_tags,
+      local.local_tags
+    )
   }
 
   include "root" {
@@ -128,6 +191,8 @@ usage: |-
 
   dependency "alb" {
     config_path = "../alb"
+    # Configure mock outputs for the `validate` command that are returned when there are no outputs available (e.g the
+    # module hasn't been applied yet.
     mock_outputs_allowed_terraform_commands = ["validate", "destroy"]
     mock_outputs = {
       load_balancer_arn      = "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/alb-1234567890123456/1234567890123456"
@@ -136,121 +201,112 @@ usage: |-
     }
   }
 
-  # Auto-generated cross-account provider block (managed by Terragrunt scaffold)
-  # generate "provider_l" { ... }
+  # Generate global provider block
+  generate "provider_l" {
+    path = "provider.l.tf"
+    #   disable     = !local.cross_account
+    if_exists   = "overwrite_terragrunt"
+    if_disabled = "remove_terragrunt"
+    contents    = <<EOF
+  provider "aws" {
+    alias = "${local.cross_account_alias}"
+    region = "${local.cross_account_region}"
+    assume_role {
+      role_arn     = "${local.cross_account_sts_role_arn}"
+      session_name = "terragrunt"
+    }
+  }
+  EOF
+  }
 
   terraform {
-    source = "git::https://github.com/cloudopsworks/terraform-module-aws-alb-certificate-management.git?ref=v1.3.1"
+    source = "git::https://github.com/cloudopsworks/terraform-module-aws-alb-certificate-management.git?ref=v1.3.6"
   }
 
   inputs = {
-    is_hub    = false
-    org       = local.env_vars.org
-    spoke_def = local.spoke_vars.spoke
-
-    dns_zone_domain = local.local_vars.dns_zone_domain
-    certificates    = local.local_vars.certificates
-
+    is_hub                      = false
+    org                         = local.env_vars.org
+    spoke_def                   = local.spoke_vars.spoke
+    dns_zone_domain             = try(local.local_vars.dns_zone_domain, "")
     dns_zone_id                 = try(local.local_vars.dns_zone_id, "")
     private_dns_zone            = try(local.local_vars.private_dns_zone, false)
     external_dns_zone           = try(local.local_vars.external_dns_zone, false)
-    load_balancer_listener_arn  = try(local.local_vars.load_balancer_listener_arn, "")
-    load_balancer_listener_port = try(local.local_vars.load_balancer_listener_port, -1)
+    certificates                = try(local.local_vars.certificates, {})
     lb_arn                      = dependency.alb.outputs.load_balancer_arn
-
-    cross_account = local.cross_account
-    extra_tags    = local.tags
+    load_balancer_listener_port = try(local.local_vars.load_balancer_listener_port, -1)
+    load_balancer_listener_arn  = try(local.local_vars.load_balancer_listener_arn, "")
+    cross_account               = local.cross_account
+    extra_tags                  = local.tags
   }
   ```
 
-  #### Boilerplate Variables
+  The `aws.cross_account` provider is generated even when `cross_account` is disabled, so
+  `global-inputs.yaml` must define `default.region` and `default.sts_role_arn`.
 
-  | Name | Description | Type | Default |
-  |------|-------------|------|---------|
-  | `is_hub` | Is this a hub configuration? | `bool` | `false` |
-  | `tags` | Default tags map | `map` | `{}` |
-  | `alb_enabled` | Enable ALB dependency block for this module | `bool` | `true` |
-  | `alb_path` | Relative path to the ALB Terragrunt module | `string` | `"../alb"` |
+  ### Running the tests
+
+  The tests in `tests/` only plan, so they need no AWS credentials. They also run on every pull request.
+
+  ```sh
+  tofu init -backend=false -test-directory=tests
+  tofu test -test-directory=tests
+  ```
 
 examples: |-
-  ### Standard Deployment with ALB Dependency
+  All examples show `inputs.yaml`. The generated `terragrunt.hcl` stays the same unless noted.
 
-  After scaffolding with `alb_enabled=true`, the generated `terragrunt.hcl` wires `lb_arn`
-  automatically from the ALB module dependency:
-
-  ```hcl
-  locals {
-    local_vars  = yamldecode(file("./inputs.yaml"))
-    spoke_vars  = yamldecode(file(find_in_parent_folders("spoke-inputs.yaml")))
-    region_vars = yamldecode(file(find_in_parent_folders("region-inputs.yaml")))
-    env_vars    = yamldecode(file(find_in_parent_folders("env-inputs.yaml")))
-    global_vars = yamldecode(file(find_in_parent_folders("global-inputs.yaml")))
-
-    local_tags  = jsondecode(file("./local-tags.json"))
-    spoke_tags  = jsondecode(file(find_in_parent_folders("spoke-tags.json")))
-    region_tags = jsondecode(file(find_in_parent_folders("region-tags.json")))
-    env_tags    = jsondecode(file(find_in_parent_folders("env-tags.json")))
-    global_tags = jsondecode(file(find_in_parent_folders("global-tags.json")))
-
-    cross_account              = try(local.local_vars.cross_account.enabled, false)
-    cross_account_alias        = try(local.local_vars.cross_account.alias, "cross_account")
-    cross_account_region       = try(local.local_vars.cross_account.region, local.global_vars.default.region)
-    cross_account_sts_role_arn = try(local.local_vars.cross_account.sts_role_arn, local.global_vars.default.sts_role_arn)
-
-    tags = merge(local.global_tags, local.env_tags, local.region_tags, local.spoke_tags, local.local_tags)
-  }
-
-  include "root" {
-    path = find_in_parent_folders("root.hcl")
-  }
-
-  dependency "alb" {
-    config_path = "../my-alb-instance"
-    mock_outputs_allowed_terraform_commands = ["validate", "destroy"]
-    mock_outputs = {
-      load_balancer_arn      = "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/alb-placeholder/0000000000000000"
-      load_balancer_dns_name = "placeholder.us-east-1.elb.amazonaws.com"
-      load_balancer_zone_id  = "Z00000000000000"
-    }
-  }
-
-  terraform {
-    source = "git::https://github.com/cloudopsworks/terraform-module-aws-alb-certificate-management.git?ref=v1.3.1"
-  }
-
-  inputs = {
-    is_hub    = false
-    org       = local.env_vars.org
-    spoke_def = local.spoke_vars.spoke
-
-    dns_zone_domain = local.local_vars.dns_zone_domain
-    certificates    = local.local_vars.certificates
-    lb_arn          = dependency.alb.outputs.load_balancer_arn
-
-    cross_account = local.cross_account
-    extra_tags    = local.tags
-  }
-  ```
-
-  ### Cross-Account Certificate Management
-
-  Set `cross_account.enabled = true` in `inputs.yaml` to validate certificates against a DNS zone
-  in a different AWS account. The scaffold generates a provider block automatically:
+  ### Certificate with alternative names on an ALB dependency
 
   ```yaml
-  # inputs.yaml
-  dns_zone_domain: "cloudops.works"
-  cross_account:
-    enabled: true
-    alias: "dns_account"
-    region: "us-east-1"
-    sts_role_arn: "arn:aws:iam::111122223333:role/TerragruntCrossAccountRole"
+  dns_zone_domain: "example.com"
   certificates:
     app-prod:
-      domain_name: "app.cloudops.works"
+      domain_name: "app.example.com"
       subject_alternative_names:
-        - "*.app.cloudops.works"
-      validation_method: "DNS"
+        - "www.example.com"
+      listener_port: 443
+  ```
+
+  ### Several certificates on the same listener
+
+  ```yaml
+  dns_zone_domain: "example.com"
+  load_balancer_listener_port: 443
+  certificates:
+    shop:
+      domain_name: "shop.example.com"
+    api:
+      domain_name: "api.example.com"
+      key_algorithm: "EC_prime256v1"
+      tags:
+        team: "api"
+  ```
+
+  ### Existing listener without an ALB dependency
+
+  Scaffold with `alb_enabled` set to `false`, then set the listener ARN directly:
+
+  ```yaml
+  dns_zone_id: "Z1234567890ABC"
+  load_balancer_listener_arn: "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/my-alb/1234567890123456/1234567890123456"
+  certificates:
+    app-prod:
+      domain_name: "app.example.com"
+  ```
+
+  ### Route53 zone in another AWS account
+
+  ```yaml
+  dns_zone_domain: "example.com"
+  cross_account:
+    enabled: true
+    region: "us-east-1"
+    sts_role_arn: "arn:aws:iam::123456789012:role/dns-role"
+  certificates:
+    app-prod:
+      domain_name: "app.example.com"
+      subject_alternative_names:
+        - "*.app.example.com"
       listener_port: 443
   ```
 
@@ -264,7 +320,7 @@ quickstart: |-
      ```sh
      terragrunt scaffold github.com/cloudopsworks/terraform-module-aws-alb-certificate-management
      ```
-  3. **Configure `inputs.yaml`**: Set `dns_zone_domain` and define the `certificates` map. Adjust optional settings as needed.
+  3. **Configure `inputs.yaml`**: Set `dns_zone_domain` (or `dns_zone_id`) and define the `certificates` map.
   4. **Verify AWS Access**: Ensure the environment has permissions for ACM, Route53, and ELB.
   5. **Apply**:
      ```sh

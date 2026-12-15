@@ -1,38 +1,52 @@
-# Module configuration
-# ALB Certificate Management inputs
+## ALB Certificate Management inputs.
+# Uncomment the keys you need. Keys left commented use the module defaults.
+#
 
-# DNS Configuration
-dns_zone_domain: "example.com"   # (Required) DNS zone domain for certificate validation. Used if dns_zone_id is not provided.
-#dns_zone_id: ""                 # (Optional) Route53 DNS zone ID. Takes precedence over dns_zone_domain. Default: ""
-#private_dns_zone: false         # (Optional) Set to true if the DNS zone is private. Default: false
-#external_dns_zone: false        # (Optional) Set to true if the DNS zone is external (no local Route53 validation). Default: false
+## Route53 zone used for DNS validation.
+# Set either dns_zone_domain or dns_zone_id, not both. With dns_zone_domain set, validation
+# records are created only for certificate domains that end with that name.
+#
+dns_zone_domain: "example.com"      # (Optional) DNS zone name. Required unless dns_zone_id is set or external_dns_zone is true. Default: "".
+# dns_zone_id: "Z1234567890ABC"     # (Optional) Route53 hosted zone ID. Comment out dns_zone_domain when using it. Default: "".
+# private_dns_zone: false           # (Optional) Look up dns_zone_domain as a private zone: true | false. Default: false.
+# external_dns_zone: false          # (Optional) DNS is hosted outside Route53, so create the validation records yourself: true | false. Default: false.
 
-# Load Balancer (lb_arn is auto-wired from ALB dependency when alb_enabled=true in boilerplate)
-#lb_arn: ""                      # (Optional) ARN of the ALB. Set manually when alb_enabled=false. Default: ""
-#load_balancer_listener_arn: ""  # (Optional) ARN of the ALB listener to associate certificates with. Default: ""
-#load_balancer_listener_port: -1 # (Optional) Default listener port for certificate association. Default: -1
+## Load balancer and default listener.
+# The scaffold wires lb_arn from the ALB dependency when alb_enabled is true, and then ignores
+# the value set here. Each certificate uses the first listener found in this order: its own
+# listener_arn, its own listener_port, load_balancer_listener_port, load_balancer_listener_arn.
+#
+# lb_arn: "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/my-alb/1234567890123456" # (Optional) ALB ARN. Required for any lookup by listener port. Default: "".
+# load_balancer_listener_port: 443  # (Optional) Default listener port, looked up on lb_arn. -1 disables the lookup. Default: -1.
+# load_balancer_listener_arn: "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/my-alb/1234567890123456/1234567890123456" # (Optional) Default listener ARN, used when no other listener is set. Default: "".
 
-# Cross-Account configuration (Terragrunt-level; enables aws.cross_account provider alias)
-#cross_account:
-#  enabled: false                 # (Optional) Enable cross-account certificate management. Default: false
-#  alias: "cross_account"         # (Optional) AWS provider alias for cross-account. Default: "cross_account"
-#  region: ""                     # (Optional) AWS region for cross-account. Defaults to global region.
-#  sts_role_arn: ""               # (Optional) STS role ARN for cross-account assumption.
+## Cross-account DNS validation.
+# Use it when the Route53 zone belongs to another AWS account. The generated terragrunt.hcl
+# reads this object to build the aws.cross_account provider, and passes only the enabled
+# value to the module.
+#
+# cross_account:                    # (Optional) Cross-account settings object. Default: disabled.
+  # enabled: true                   # (Optional) Create validation records through the cross-account provider: true | false. Default: false.
+  # alias: "cross_account"          # (Optional) Alias of the generated AWS provider. Default: "cross_account".
+  # region: "us-east-1"             # (Optional) Region of the cross-account provider. Default: default.region from global-inputs.yaml.
+  # sts_role_arn: "arn:aws:iam::123456789012:role/dns-role" # (Optional) Role assumed in the DNS account. Default: default.sts_role_arn from global-inputs.yaml.
 
-# Certificate Definitions
-certificates:
-  main-cert:                      # (Required) Unique identifier for the certificate
-    domain_name: "example.com"    # (Required) Primary domain name for the certificate
-    #subject_alternative_names:   # (Optional) Additional domain names (SANs). Default: []
-    #  - "www.example.com"
-    #validation_method: "DNS"     # (Optional) Validation method: DNS or EMAIL. Default: DNS
-    #validation_domain: ""        # (Optional) Domain for email validation. Default: ""
-    #key_algorithm: "RSA_2048"    # (Optional) Key algorithm: RSA_2048 or ECDSA_P256. Default: RSA_2048
-    #validation_option:           # (Optional) Per-domain validation options. Default: []
-    #  - domain_name: "example.com"
-    #    validation_domain: "example.com"
-    listener_port: 443            # (Optional) Listener port for this certificate. Default: load_balancer_listener_port
-    #listener_arn: ""             # (Optional) Specific listener ARN override. Default: ""
-    #tags: {}                     # (Optional) Certificate-specific tags. Default: {}
-    #options:                     # (Optional) ACM certificate options.
-    #  certificate_transparency_logging_preference: true  # (Optional) Enable certificate transparency logging. Default: true
+## ACM certificates to create and attach to the listener.
+# Each key is a unique certificate name, used in the Name tag.
+#
+certificates:                       # (Optional) Map of certificates. Default: {}.
+  main-cert:                        # (Required) Unique certificate name.
+    domain_name: "example.com"      # (Required) Primary domain name.
+    # subject_alternative_names:    # (Optional) Additional domain names. Default: [].
+      # - "www.example.com"
+    # validation_method: "DNS"      # (Optional) Validation method. Only DNS is supported for listener attachment; EMAIL fails at plan time. Default: DNS.
+    # key_algorithm: "RSA_2048"     # (Optional) RSA_1024 | RSA_2048 | RSA_3072 | RSA_4096 | EC_prime256v1 | EC_secp384r1 | EC_secp521r1. Default: RSA_2048.
+    # validation_option:            # (Optional) Per-domain options that ACM uses only for EMAIL validation. Default: [].
+      # - domain_name: "www.example.com" # (Required) Domain name the option applies to.
+        # validation_domain: "example.com" # (Required) Parent domain used for validation.
+    listener_port: 443              # (Optional) Listener port, looked up on lb_arn. Default: load_balancer_listener_port.
+    # listener_arn: "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/my-alb/1234567890123456/1234567890123456" # (Optional) Listener ARN. Remove listener_port when using it. Default: "".
+    # tags:                         # (Optional) Extra tags for this certificate. The Name tag is always set by the module. Default: {}.
+      # environment: "production"
+    # options:                      # (Optional) ACM certificate options. Default: {}.
+      # certificate_transparency_logging_preference: true # (Optional) Certificate transparency logging: true | false. Default: true.

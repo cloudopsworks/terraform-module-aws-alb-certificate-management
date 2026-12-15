@@ -39,18 +39,18 @@
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
-| <a name="input_certificates"></a> [certificates](#input\_certificates) | The certificates to create. | `any` | `{}` | no |
-| <a name="input_cross_account"></a> [cross\_account](#input\_cross\_account) | The cross account to use for the Certificate domain, aws.cross\_account provider must be set to module. | `bool` | `false` | no |
-| <a name="input_dns_zone_domain"></a> [dns\_zone\_domain](#input\_dns\_zone\_domain) | The DNS zone domain, used if zone\_id is not provided. | `string` | `""` | no |
-| <a name="input_dns_zone_id"></a> [dns\_zone\_id](#input\_dns\_zone\_id) | The DNS zone to use for the DNS records, must be provided if dns\_zone\_domain is not provided. | `string` | `""` | no |
-| <a name="input_external_dns_zone"></a> [external\_dns\_zone](#input\_external\_dns\_zone) | If true, the DNS zone is external and assumed no local Route53 validation required. | `bool` | `false` | no |
+| <a name="input_certificates"></a> [certificates](#input\_certificates) | (Optional) Map of ACM certificates to create and attach to the listener, keyed by certificate name. Default: {}. | `any` | `{}` | no |
+| <a name="input_cross_account"></a> [cross\_account](#input\_cross\_account) | (Optional) If true, validation records are created through the aws.cross\_account provider. Default: false. | `bool` | `false` | no |
+| <a name="input_dns_zone_domain"></a> [dns\_zone\_domain](#input\_dns\_zone\_domain) | (Optional) DNS zone name used for certificate validation. Required unless dns\_zone\_id is set or external\_dns\_zone is true. Default: "". | `string` | `""` | no |
+| <a name="input_dns_zone_id"></a> [dns\_zone\_id](#input\_dns\_zone\_id) | (Optional) Route53 hosted zone ID used for certificate validation. Set it instead of dns\_zone\_domain, not together with it. Default: "". | `string` | `""` | no |
+| <a name="input_external_dns_zone"></a> [external\_dns\_zone](#input\_external\_dns\_zone) | (Optional) If true, DNS is hosted outside Route53 and the module creates no validation records. Default: false. | `bool` | `false` | no |
 | <a name="input_extra_tags"></a> [extra\_tags](#input\_extra\_tags) | Extra tags to add to the resources | `map(string)` | `{}` | no |
 | <a name="input_is_hub"></a> [is\_hub](#input\_is\_hub) | Is this a hub or spoke configuration? | `bool` | `false` | no |
-| <a name="input_lb_arn"></a> [lb\_arn](#input\_lb\_arn) | The ARN of the load balancer to associate with the certificates. | `string` | `""` | no |
-| <a name="input_load_balancer_listener_arn"></a> [load\_balancer\_listener\_arn](#input\_load\_balancer\_listener\_arn) | The ARN of the load balancer to associate with the certificates. | `string` | `""` | no |
-| <a name="input_load_balancer_listener_port"></a> [load\_balancer\_listener\_port](#input\_load\_balancer\_listener\_port) | The port of the load balancer to associate with the certificates. | `number` | `-1` | no |
+| <a name="input_lb_arn"></a> [lb\_arn](#input\_lb\_arn) | (Optional) ARN of the load balancer. Required for any lookup by listener port. Default: "". | `string` | `""` | no |
+| <a name="input_load_balancer_listener_arn"></a> [load\_balancer\_listener\_arn](#input\_load\_balancer\_listener\_arn) | (Optional) ARN of the default listener, used when no other listener is set. Default: "". | `string` | `""` | no |
+| <a name="input_load_balancer_listener_port"></a> [load\_balancer\_listener\_port](#input\_load\_balancer\_listener\_port) | (Optional) Default listener port, looked up on lb\_arn. -1 disables the lookup. Default: -1. | `number` | `-1` | no |
 | <a name="input_org"></a> [org](#input\_org) | Organization details | <pre>object({<br/>    organization_name = string<br/>    organization_unit = string<br/>    environment_type  = string<br/>    environment_name  = string<br/>  })</pre> | n/a | yes |
-| <a name="input_private_dns_zone"></a> [private\_dns\_zone](#input\_private\_dns\_zone) | If true, the DNS zone to search is private. | `bool` | `false` | no |
+| <a name="input_private_dns_zone"></a> [private\_dns\_zone](#input\_private\_dns\_zone) | (Optional) If true, dns\_zone\_domain is looked up as a private zone. Default: false. | `bool` | `false` | no |
 | <a name="input_spoke_def"></a> [spoke\_def](#input\_spoke\_def) | Spoke ID Number, must be a 3 digit number | `string` | `"001"` | no |
 
 ## Outputs
