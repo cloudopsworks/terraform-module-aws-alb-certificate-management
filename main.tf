@@ -49,9 +49,26 @@ resource "aws_acm_certificate" "this" {
 }
 
 resource "aws_lb_listener_certificate" "this" {
-  for_each        = var.certificates
+  for_each = {
+    for id, cert in var.certificates : id => cert
+    if try(cert.listener_arn, "") != "" || try(length(cert.listener_ports), 0) == 0
+  }
   certificate_arn = aws_acm_certificate_validation.this[each.key].certificate_arn
   listener_arn    = try(each.value.listener_arn, data.aws_lb_listener.listener[each.key].arn, data.aws_lb_listener.this[0].arn, var.load_balancer_listener_arn)
+}
+
+resource "aws_lb_listener_certificate" "this_list" {
+  for_each = merge([
+    for id, cert in var.certificates : {
+      for port in distinct([for p in cert.listener_ports : format("%d", p)]) : "${id}-${port}" => {
+        id   = id
+        port = port
+      }
+    }
+    if try(cert.listener_arn, "") == "" && try(length(cert.listener_ports), 0) > 0
+  ]...)
+  certificate_arn = aws_acm_certificate_validation.this[each.value.id].certificate_arn
+  listener_arn    = data.aws_lb_listener.listener_list[each.value.port].arn
 }
 
 data "aws_lb" "this" {
@@ -68,8 +85,19 @@ data "aws_lb_listener" "this" {
 data "aws_lb_listener" "listener" {
   for_each = {
     for id, cert in var.certificates : id => cert
-    if try(cert.listener_port, -1) != -1
+    if try(cert.listener_port, -1) != -1 && try(length(cert.listener_ports), 0) == 0
   }
   load_balancer_arn = data.aws_lb.this[0].arn
   port              = each.value.listener_port
+}
+
+data "aws_lb_listener" "listener_list" {
+  for_each = toset(flatten([
+    for id, cert in var.certificates : [
+      for port in cert.listener_ports : format("%d", port)
+    ]
+    if try(cert.listener_arn, "") == "" && try(length(cert.listener_ports), 0) > 0
+  ]))
+  load_balancer_arn = data.aws_lb.this[0].arn
+  port              = each.value
 }

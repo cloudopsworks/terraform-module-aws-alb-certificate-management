@@ -13,8 +13,9 @@ dns_zone_domain: "example.com"      # (Optional) DNS zone name. Required unless 
 
 ## Load balancer and default listener.
 # The scaffold wires lb_arn from the ALB dependency when alb_enabled is true, and then ignores
-# the value set here. Each certificate uses the first listener found in this order: its own
-# listener_arn, its own listener_port, load_balancer_listener_port, load_balancer_listener_arn.
+# the value set here. Each certificate uses the first setting found in this order: its own
+# listener_arn, listener_ports or listener_port, then load_balancer_listener_port, then
+# load_balancer_listener_arn.
 #
 # lb_arn: "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/my-alb/1234567890123456" # (Optional) ALB ARN. Required for any lookup by listener port. Default: "".
 # load_balancer_listener_port: 443  # (Optional) Default listener port, looked up on lb_arn. -1 disables the lookup. Default: -1.
@@ -45,6 +46,9 @@ certificates:                       # (Optional) Map of certificates. Default: {
       # - domain_name: "www.example.com" # (Required) Domain name the option applies to.
         # validation_domain: "example.com" # (Required) Parent domain used for validation.
     listener_port: 443              # (Optional) Listener port, looked up on lb_arn. Default: load_balancer_listener_port.
+    # listener_ports:               # (Optional) Several listener ports, looked up on lb_arn. Attaches the certificate to each one and ignores listener_port. Default: [].
+      # - 443
+      # - 8443
     # listener_arn: "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/my-alb/1234567890123456/1234567890123456" # (Optional) Listener ARN. Remove listener_port when using it. Default: "".
     # tags:                         # (Optional) Extra tags for this certificate. The Name tag is always set by the module. Default: {}.
       # environment: "production"
