@@ -24,7 +24,7 @@ resource "aws_acm_certificate" "this" {
     for_each = length(try(each.value.options, {})) > 0 ? [1] : []
     content {
       certificate_transparency_logging_preference = try(each.value.options.certificate_transparency_logging_preference, null) != null ? (
-        each.value.options.certificate_transparency_logging_preference ? "ENABLE" : "DISABLE"
+        each.value.options.certificate_transparency_logging_preference ? "ENABLED" : "DISABLED"
       ) : null
     }
   }
