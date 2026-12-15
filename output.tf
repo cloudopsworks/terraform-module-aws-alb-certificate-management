@@ -30,7 +30,7 @@ output "certificates" {
 output "listener_certificates" {
   description = "Map of ALB listener certificate associations keyed by resource ID."
   value = {
-    for cert in aws_lb_listener_certificate.this : cert.id => {
+    for cert in concat(values(aws_lb_listener_certificate.this), values(aws_lb_listener_certificate.this_list)) : cert.id => {
       id              = cert.id
       certificate_arn = cert.certificate_arn
       listener_arn    = cert.listener_arn

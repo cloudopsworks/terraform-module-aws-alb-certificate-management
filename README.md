@@ -47,7 +47,7 @@ We have [*lots of terraform modules*][terraform_modules] that are Open Source an
 Ensuring secure communication is critical for modern web applications. This module provides a robust and flexible way to handle AWS Certificate Manager (ACM) certificates. Key features include:
 - **Automated ACM Lifecycle**: Handles creation and validation of certificates.
 - **Route53 Integration**: Supports automatic DNS validation record creation.
-- **ALB Attachment**: Automatically associates certificates with specified ALB listeners.
+- **ALB Attachment**: Automatically associates each certificate with one or several ALB listeners.
 - **ALB Dependency Integration**: Native Terragrunt dependency block support for ALB module outputs via `alb_enabled` and `alb_path` boilerplate variables.
 - **Multi-Domain Support**: Easily configure Subject Alternative Names (SANs).
 - **Cross-Account Support**: Full cross-account certificate management via configurable STS role assumption and provider alias generation.
@@ -112,8 +112,9 @@ dns_zone_domain: "example.com"      # (Optional) DNS zone name. Required unless 
 
 ## Load balancer and default listener.
 # The scaffold wires lb_arn from the ALB dependency when alb_enabled is true, and then ignores
-# the value set here. Each certificate uses the first listener found in this order: its own
-# listener_arn, its own listener_port, load_balancer_listener_port, load_balancer_listener_arn.
+# the value set here. Each certificate uses the first setting found in this order: its own
+# listener_arn, listener_ports or listener_port, then load_balancer_listener_port, then
+# load_balancer_listener_arn.
 #
 # lb_arn: "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/my-alb/1234567890123456" # (Optional) ALB ARN. Required for any lookup by listener port. Default: "".
 # load_balancer_listener_port: 443  # (Optional) Default listener port, looked up on lb_arn. -1 disables the lookup. Default: -1.
@@ -144,6 +145,9 @@ certificates:                       # (Optional) Map of certificates. Default: {
       # - domain_name: "www.example.com" # (Required) Domain name the option applies to.
         # validation_domain: "example.com" # (Required) Parent domain used for validation.
     listener_port: 443              # (Optional) Listener port, looked up on lb_arn. Default: load_balancer_listener_port.
+    # listener_ports:               # (Optional) Several listener ports, looked up on lb_arn. Attaches the certificate to each one and ignores listener_port. Default: [].
+      # - 443
+      # - 8443
     # listener_arn: "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/my-alb/1234567890123456/1234567890123456" # (Optional) Listener ARN. Remove listener_port when using it. Default: "".
     # tags:                         # (Optional) Extra tags for this certificate. The Name tag is always set by the module. Default: {}.
       # environment: "production"
@@ -153,17 +157,21 @@ certificates:                       # (Optional) Map of certificates. Default: {
 
 ### Listener selection
 
-Each certificate is attached to one listener, the first one found in this order:
+Each certificate uses the first setting found in this order:
 
-| Order | Setting | Needs `lb_arn` |
-|-------|---------|----------------|
-| 1 | `certificates.<name>.listener_arn` | No |
-| 2 | `certificates.<name>.listener_port` | Yes |
-| 3 | `load_balancer_listener_port` | Yes |
-| 4 | `load_balancer_listener_arn` | No |
+| Order | Setting | Attaches to | Needs `lb_arn` |
+|-------|---------|-------------|----------------|
+| 1 | `certificates.<name>.listener_arn` | That listener | No |
+| 2 | `certificates.<name>.listener_ports` | The listener on each port | Yes |
+| 3 | `certificates.<name>.listener_port` | The listener on that port | Yes |
+| 4 | `load_balancer_listener_port` | The listener on that port | Yes |
+| 5 | `load_balancer_listener_arn` | That listener | No |
 
-Setting `listener_port` always triggers a lookup on `lb_arn`, even when `listener_arn` is also set,
-so remove `listener_port` when you use `listener_arn` without a load balancer.
+- Setting `listener_port` triggers a lookup on `lb_arn` even when `listener_arn` is also set, so remove
+  `listener_port` when you use `listener_arn` without a load balancer.
+- Moving a live certificate from `listener_port` to `listener_ports` replaces its attachment. If the new
+  list keeps the same port, Terraform may remove the old attachment after adding the new one. Run
+  `terragrunt plan` after the apply, and apply again if it shows a missing attachment.
 
 ### DNS validation
 
@@ -249,7 +257,7 @@ EOF
 }
 
 terraform {
-  source = "git::https://github.com/cloudopsworks/terraform-module-aws-alb-certificate-management.git?ref=v1.3.6"
+  source = "git::https://github.com/cloudopsworks/terraform-module-aws-alb-certificate-management.git?ref=v1.3.7"
 }
 
 inputs = {
@@ -331,6 +339,18 @@ certificates:
       team: "api"
 ```
 
+### One certificate on several listeners
+
+```yaml
+dns_zone_domain: "example.com"
+certificates:
+  app-prod:
+    domain_name: "app.example.com"
+    listener_ports:
+      - 443
+      - 8443
+```
+
 ### Existing listener without an ALB dependency
 
 Scaffold with `alb_enabled` set to `false`, then set the listener ARN directly:
@@ -401,10 +421,12 @@ Available targets:
 | [aws_acm_certificate_validation.cross](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/acm_certificate_validation) | resource |
 | [aws_acm_certificate_validation.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/acm_certificate_validation) | resource |
 | [aws_lb_listener_certificate.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lb_listener_certificate) | resource |
+| [aws_lb_listener_certificate.this_list](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lb_listener_certificate) | resource |
 | [aws_route53_record.cross_validation](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route53_record) | resource |
 | [aws_route53_record.validation](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route53_record) | resource |
 | [aws_lb.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/lb) | data source |
 | [aws_lb_listener.listener](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/lb_listener) | data source |
+| [aws_lb_listener.listener_list](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/lb_listener) | data source |
 | [aws_lb_listener.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/lb_listener) | data source |
 | [aws_region.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/region) | data source |
 | [aws_route53_zone.cert_zone](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/route53_zone) | data source |

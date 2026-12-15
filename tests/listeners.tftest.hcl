@@ -66,6 +66,13 @@ override_data {
   }
 }
 
+override_data {
+  target = data.aws_lb_listener.listener_list
+  values = {
+    arn = "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/my-alb/1234567890123456/list-port"
+  }
+}
+
 variables {
   org = {
     organization_name = "Example"
@@ -206,5 +213,23 @@ run "attaches_validated_certificate" {
   assert {
     condition     = aws_lb_listener_certificate.this["main-cert"].certificate_arn == aws_acm_certificate_validation.this["main-cert"].certificate_arn
     error_message = "The listener must use the validated certificate."
+  }
+}
+
+run "output_includes_listener_ports" {
+  command = plan
+
+  variables {
+    certificates = {
+      main-cert = {
+        domain_name    = "example.com"
+        listener_ports = [443]
+      }
+    }
+  }
+
+  assert {
+    condition     = [for a in output.listener_certificates : a.listener_arn] == ["arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/my-alb/1234567890123456/list-port"]
+    error_message = "listener_certificates must include attachments made through listener_ports."
   }
 }
